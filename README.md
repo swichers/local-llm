@@ -11,73 +11,44 @@ live once on disk. Global runtime defaults and optional per-model `ctx-size`
 overrides live in `config/models.ini` (gitignored; copied from
 `config/models.example.ini`).
 
-## Setup
+## Getting started
 
-```bash
-cp .env.example .env                             # optional: override CUDA / llama.cpp ref / LLAMA_CACHE_DIR
-cp config/models.example.ini config/models.ini   # global defaults + optional per-model overrides
-docker compose up -d --build
-docker compose ps                                # wait for llama: (healthy)
-```
+Assumes the repo is already checked out and Docker (with NVIDIA Container
+Toolkit) and `uv` (`uvx`) are installed.
+
+- **Copy the example configs:**
+  ```bash
+  cp .env.example .env                             # optional: override CUDA / llama.cpp ref / LLAMA_CACHE_DIR
+  cp config/models.example.ini config/models.ini   # global defaults + optional per-model overrides
+  ```
+- **Download at least one GGUF model** into `~/.cache/llama.cpp` using the helper script for your shell (accepts `<org/repo> <file.gguf>` or `hf://<org/repo>/<file.gguf>`):
+  - **bash/zsh:** `./scripts/llama-pull.sh <org/repo> <file.gguf>`
+  - **fish:** `./scripts/llama-pull.fish <org/repo> <file.gguf>`
+- **Build and start the container:**
+  ```bash
+  docker compose up -d --build
+  ```
+- **Wait until the container is healthy:**
+  ```bash
+  docker compose ps
+  ```
+- **Verify the API and GPU:**
+  ```bash
+  curl -s http://127.0.0.1:8080/health
+  curl -s http://127.0.0.1:8080/models | jq .data[].id
+  docker exec llama nvidia-smi -L
+  docker exec llama llama-server --list-devices   # should show CUDA0
+  ```
+- **Run a quick completion test** (replace `<model-id>` with an ID from `/models`):
+  ```bash
+  curl -s http://127.0.0.1:8080/v1/chat/completions -H 'Content-Type: application/json' \
+    -d '{"model":"<model-id>","messages":[{"role":"user","content":"Reply with exactly: OK"}]}'
+  ```
+- **Open the built-in web UI** at `http://127.0.0.1:8080/`, pick a model from the dropdown, and send a test message.
 
 Global defaults in `config/models.example.ini` `[*]`:
 `n-gpu-layers = 99`, `cache-type-k = q8_0`, `cache-type-v = q8_0`,
 `parallel = 1`, `flash-attn = auto` (bare `-fa on` hangs on this build).
-
-## Downloading models
-
-Download any GGUF into `~/.cache/llama.cpp` with `uvx` and restart `llama` so
-router mode picks it up:
-
-```bash
-HF_HUB_CACHE=~/.cache/llama.cpp uvx --from huggingface_hub hf download <org/repo> <file.gguf> --cache-dir ~/.cache/llama.cpp
-docker compose restart llama
-```
-
-Optional fish helper (`~/.config/fish/config.local.fish`) — accepts either
-`<org/repo> <file.gguf>` or `hf://<org/repo>/<file.gguf>`:
-
-```fish
-function llama-pull --description "Download a GGUF model from Hugging Face into the llama.cpp cache"
-    set -l cache (set -q LLAMA_CACHE; and echo $LLAMA_CACHE; or echo "$HOME/.cache/llama.cpp")
-    set -l repo ""
-    set -l file ""
-
-    if test (count $argv) -eq 1; and string match -q 'hf://*/*/*' -- $argv[1]
-        set -l trimmed (string replace 'hf://' '' -- $argv[1])
-        set -l parts (string split '/' -- $trimmed)
-        set repo "$parts[1]/$parts[2]"
-        set file (string join '/' -- $parts[3..-1])
-    else if test (count $argv) -eq 2
-        set repo $argv[1]
-        set file $argv[2]
-    else
-        echo "Usage: llama-pull <org/repo> <file.gguf>" >&2
-        echo "       llama-pull hf://<org/repo>/<file.gguf>" >&2
-        return 1
-    end
-
-    mkdir -p "$cache"
-    env HF_HUB_CACHE="$cache" uvx --from huggingface_hub hf download "$repo" "$file" --cache-dir "$cache"
-end
-```
-
-## Verify
-
-```bash
-curl -s http://127.0.0.1:8080/health
-curl -s http://127.0.0.1:8080/models | jq .data[].id
-curl -s http://127.0.0.1:8080/v1/chat/completions -H 'Content-Type: application/json' \
-  -d '{"model":"<model-id>","messages":[{"role":"user","content":"Reply with exactly: OK"}]}'
-# Chat UI: http://127.0.0.1:8080/
-```
-
-GPU check inside the container:
-
-```bash
-docker exec llama nvidia-smi -L
-docker exec llama llama-server --list-devices   # should show CUDA0
-```
 
 ## OpenCode integration
 
@@ -114,6 +85,7 @@ Example for a single model:
 
 ## Operations
 
+- **Add a model:** download it with `./scripts/llama-pull.sh` or `./scripts/llama-pull.fish`, then run `docker compose restart llama` (auto-discovered, no preset required).
 - **Override context for one model:** add a `[<model-id>]` section with `ctx-size = <N>` to `config/models.ini`, then `docker compose restart llama`. Models without an override use their native context length.
 - **Load/unload without restart:** `POST /models/{id}/load` / `POST /models/{id}/unload`.
 - **Optional chat UI:** `docker compose --profile webui up -d` (Open WebUI on port 3000).
