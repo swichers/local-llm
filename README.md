@@ -21,9 +21,9 @@ Toolkit) and `uv` (`uvx`) are installed.
   cp .env.example .env                             # optional: override CUDA / llama.cpp ref / LLAMA_CACHE_DIR
   cp config/models.example.ini config/models.ini   # global defaults + optional per-model overrides
   ```
-- **Download at least one GGUF model** into `~/.cache/llama.cpp` using the helper script for your shell (accepts `<org/repo> <file.gguf>` or `hf://<org/repo>/<file.gguf>`):
-  - **bash/zsh:** `./scripts/llama-pull.sh <org/repo> <file.gguf>`
-  - **fish:** `./scripts/llama-pull.fish <org/repo> <file.gguf>`
+- **Download a lightweight starter model** (~2.5 GB) into `~/.cache/llama.cpp` using the helper script for your shell (also accepts `hf://<org/repo>/<file.gguf>`):
+  - **bash/zsh:** `./scripts/llama-pull.sh unsloth/Qwen3-4B-Instruct-2507-GGUF Qwen3-4B-Instruct-2507-Q4_K_M.gguf`
+  - **fish:** `./scripts/llama-pull.fish unsloth/Qwen3-4B-Instruct-2507-GGUF Qwen3-4B-Instruct-2507-Q4_K_M.gguf`
 - **Build and start the container:**
   ```bash
   docker compose up -d --build
@@ -39,10 +39,10 @@ Toolkit) and `uv` (`uvx`) are installed.
   docker exec llama nvidia-smi -L
   docker exec llama llama-server --list-devices   # should show CUDA0
   ```
-- **Run a quick completion test** (replace `<model-id>` with an ID from `/models`):
+- **Run a quick completion test:**
   ```bash
   curl -s http://127.0.0.1:8080/v1/chat/completions -H 'Content-Type: application/json' \
-    -d '{"model":"<model-id>","messages":[{"role":"user","content":"Reply with exactly: OK"}]}'
+    -d '{"model":"unsloth/Qwen3-4B-Instruct-2507-GGUF:Q4_K_M","messages":[{"role":"user","content":"Reply with exactly: OK"}]}'
   ```
 - **Open the built-in web UI** at `http://127.0.0.1:8080/`, pick a model from the dropdown, and send a test message.
 
