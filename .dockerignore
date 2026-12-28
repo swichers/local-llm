@@ -1,0 +1,6 @@
+models/
+config/
+.env
+.git
+*.md
+*.txt

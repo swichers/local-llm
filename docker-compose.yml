@@ -1,0 +1,92 @@
+services:
+  llama:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        CUDA_VERSION: ${CUDA_VERSION:-13.5.1}
+        UBUNTU_VERSION: ${UBUNTU_VERSION:-24.04}
+        LLAMA_CPP_REF: ${LLAMA_CPP_REF:-4ad6576f7e67ee72ca812e6619a0333302aafc8f}
+        CMAKE_CUDA_ARCHITECTURES: ${CMAKE_CUDA_ARCHITECTURES:-89}
+    image: llama.cpp:cuda${CUDA_VERSION:-13.5.1}
+    container_name: llama
+    # Router mode: no -m. Models come from config/models.ini, routed by the
+    # "model" field in API requests. Localhost-only publish; the container
+    # itself listens on 0.0.0.0 so Docker can route to it.
+    ports:
+      - "127.0.0.1:8080:8080"
+    environment:
+      # Auto-discover models in ~/.cache/llama.cpp (mounted at /llama-cache).
+      # Global defaults (including ctx-size) come from [*] in config/models.ini.
+      - LLAMA_CACHE=/llama-cache
+    volumes:
+      # Native llama.cpp model cache, mounted read-only. GGUF bytes live
+      # exactly once on the host. Override with LLAMA_CACHE_DIR in .env if needed.
+      - ${LLAMA_CACHE_DIR:-$HOME/.cache/llama.cpp}:/llama-cache:ro
+      - ./config/models.ini:/config/models.ini:ro
+    command:
+      - "--host"
+      - "0.0.0.0"
+      - "--port"
+      - "8080"
+      - "--models-preset"
+      - "/config/models.ini"
+      - "--models-max"
+      - "3"
+      - "--models-memory-margin"
+      - "1024"
+      - "--metrics"
+      # Enables POST /slots/{id}?action=erase (clear one model's slot/KV
+      # without a container restart). tmpfs: erase works, save/load only
+      # persist for the container's lifetime.
+      - "--slot-save-path"
+      - "/slot-save"
+    tmpfs:
+      - /slot-save:size=2g
+    # WSL default /dev/shm is too small for large batches/KV caches.
+    shm_size: 8g
+    # Allow unlimited pinned (page-locked) memory for CUDA transfers.
+    ulimits:
+      memlock:
+        soft: -1
+        hard: -1
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8080/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "3"
+
+  # Optional chat UI. Enable with: docker compose --profile webui up -d
+  # The built-in Llama Chat at http://127.0.0.1:8080/ remains the default UI.
+  webui:
+    profiles: ["webui"]
+    image: ghcr.io/open-webui/open-webui:main
+    container_name: open-webui
+    ports:
+      - "127.0.0.1:3000:8080"
+    environment:
+      - OPENAI_API_BASE_URL=http://llama:8080/v1
+      - OPENAI_API_KEY=llama-local
+    volumes:
+      - open-webui-data:/app/backend/data
+    depends_on:
+      llama:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  open-webui-data:
