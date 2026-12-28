@@ -8,25 +8,81 @@ request.
 `LLAMA_CACHE=/llama-cache` tells `llama-server` to auto-discover models from
 the read-only bind mount (`~/.cache/llama.cpp` -> `/llama-cache`). GGUF bytes
 live once on disk. Global runtime defaults and optional per-model `ctx-size`
-overrides live in `config/models.ini`.
+overrides live in `config/models.ini` (gitignored; copied from
+`config/models.example.ini`).
 
-## Current models
+## Setup
 
-| Model ID | Context | Role |
-|---|---|---|
-| `AtomicChat/Muse-Glimmer-1.5-30B-Uncensored-GGUF:Q4_K_M` | `262144` | Deep planning & forensic triage. |
-| `Muse-64k` | `65536` | Same Muse weights, lower context. |
-| `unsloth/Qwen3-Coder-30B-A3B-Instruct-GGUF:Q4_K_M` | `32768` | Fast MoE coder & first-pass reviewer. |
-| `unsloth/Qwen3-4B-Instruct-2507-GGUF:Q4_K_M` | `32768` | Lightweight subagent. |
+```bash
+cp .env.example .env                             # optional: override CUDA / llama.cpp ref / LLAMA_CACHE_DIR
+cp config/models.example.ini config/models.ini   # global defaults + optional per-model overrides
+docker compose up -d --build
+docker compose ps                                # wait for llama: (healthy)
+```
 
-All models inherit the global defaults in `config/models.ini` `[*]`:
+Global defaults in `config/models.example.ini` `[*]`:
 `n-gpu-layers = 99`, `cache-type-k = q8_0`, `cache-type-v = q8_0`,
 `parallel = 1`, `flash-attn = auto` (bare `-fa on` hangs on this build).
+
+## Downloading models
+
+Download any GGUF into `~/.cache/llama.cpp` with `uvx` and restart `llama` so
+router mode picks it up:
+
+```bash
+HF_HUB_CACHE=~/.cache/llama.cpp uvx --from huggingface_hub hf download <org/repo> <file.gguf> --cache-dir ~/.cache/llama.cpp
+docker compose restart llama
+```
+
+Optional fish helper (`~/.config/fish/config.local.fish`) — accepts either
+`<org/repo> <file.gguf>` or `hf://<org/repo>/<file.gguf>`:
+
+```fish
+function llama-pull --description "Download a GGUF model from Hugging Face into the llama.cpp cache"
+    set -l cache (set -q LLAMA_CACHE; and echo $LLAMA_CACHE; or echo "$HOME/.cache/llama.cpp")
+    set -l repo ""
+    set -l file ""
+
+    if test (count $argv) -eq 1; and string match -q 'hf://*/*/*' -- $argv[1]
+        set -l trimmed (string replace 'hf://' '' -- $argv[1])
+        set -l parts (string split '/' -- $trimmed)
+        set repo "$parts[1]/$parts[2]"
+        set file (string join '/' -- $parts[3..-1])
+    else if test (count $argv) -eq 2
+        set repo $argv[1]
+        set file $argv[2]
+    else
+        echo "Usage: llama-pull <org/repo> <file.gguf>" >&2
+        echo "       llama-pull hf://<org/repo>/<file.gguf>" >&2
+        return 1
+    end
+
+    mkdir -p "$cache"
+    env HF_HUB_CACHE="$cache" uvx --from huggingface_hub hf download "$repo" "$file" --cache-dir "$cache"
+end
+```
+
+## Verify
+
+```bash
+curl -s http://127.0.0.1:8080/health
+curl -s http://127.0.0.1:8080/models | jq .data[].id
+curl -s http://127.0.0.1:8080/v1/chat/completions -H 'Content-Type: application/json' \
+  -d '{"model":"<model-id>","messages":[{"role":"user","content":"Reply with exactly: OK"}]}'
+# Chat UI: http://127.0.0.1:8080/
+```
+
+GPU check inside the container:
+
+```bash
+docker exec llama nvidia-smi -L
+docker exec llama llama-server --list-devices   # should show CUDA0
+```
 
 ## OpenCode integration
 
 Point OpenCode (`~/.config/opencode/opencode.json`) at
-`http://127.0.0.1:8080/v1` and register each model ID returned by `GET /models`.
+`http://127.0.0.1:8080/v1` and register any model ID returned by `GET /models`.
 Example for a single model:
 
 ```json
@@ -39,8 +95,8 @@ Example for a single model:
         "baseURL": "http://127.0.0.1:8080/v1"
       },
       "models": {
-        "Muse-64k": {
-          "name": "Muse Glimmer 1.5 30B Uncensored (64K)",
+        "<model-id>": {
+          "name": "My Model (64K)",
           "limit": {
             "context": 65536,
             "output": 16384
@@ -56,46 +112,8 @@ Example for a single model:
 }
 ```
 
-## Setup
-
-```bash
-cp .env.example .env                             # optional: override CUDA / llama.cpp ref / LLAMA_CACHE_DIR
-cp config/models.example.ini config/models.ini   # global defaults + optional per-model overrides
-docker compose up -d --build
-docker compose ps                                # wait for llama: (healthy)
-```
-
-Download models into `~/.cache/llama.cpp` with `uvx`:
-
-```bash
-HF_HUB_CACHE=~/.cache/llama.cpp uvx --from huggingface_hub hf download <org/repo> <file.gguf> --cache-dir ~/.cache/llama.cpp
-docker compose restart llama
-```
-
-## Verify
-
-```bash
-curl -s http://127.0.0.1:8080/health
-curl -s http://127.0.0.1:8080/models | jq .data[].id
-curl -s http://127.0.0.1:8080/v1/chat/completions -H 'Content-Type: application/json' \
-  -d '{"model":"unsloth/Qwen3-4B-Instruct-2507-GGUF:Q4_K_M","messages":[{"role":"user","content":"Reply with exactly: OK"}]}'
-# Chat UI: http://127.0.0.1:8080/
-```
-
-GPU check inside the container:
-
-```bash
-docker exec llama nvidia-smi -L
-docker exec llama llama-server --list-devices   # should show CUDA0
-```
-
 ## Operations
 
-- **Add a model:** download it into `~/.cache/llama.cpp` and restart `llama` (auto-discovered, no preset required):
-  ```bash
-  uvx --from huggingface_hub hf download <org/repo> <file.gguf> --cache-dir ~/.cache/llama.cpp
-  docker compose restart llama
-  ```
 - **Override context for one model:** add a `[<model-id>]` section with `ctx-size = <N>` to `config/models.ini`, then `docker compose restart llama`. Models without an override use their native context length.
 - **Load/unload without restart:** `POST /models/{id}/load` / `POST /models/{id}/unload`.
 - **Optional chat UI:** `docker compose --profile webui up -d` (Open WebUI on port 3000).
@@ -105,10 +123,9 @@ docker exec llama llama-server --list-devices   # should show CUDA0
 ## Note on slots and VRAM
 
 Each loaded model runs as its own single-slot child server (`parallel = 1`)
-with prompt caching enabled. `Muse-64k` and
-`AtomicChat/Muse-Glimmer-1.5-30B-Uncensored-GGUF:Q4_K_M` are separate child
-servers with separate KV caches, so using `Muse-64k` for interactive chat and
-the 256K ID for deep planning avoids sharing a long-context slot.
+with prompt caching enabled. Defining a second alias in `config/models.ini`
+pointing at the same cached GGUF gives it its own child server and KV cache
+(useful for separating interactive chat from long-context sessions).
 
-On a single 24 GB GPU, the 30B-class models swap in VRAM rather than staying
+On a single 24 GB GPU, large (~30B) models swap in VRAM rather than staying
 loaded simultaneously — run multi-agent workflows sequentially.
