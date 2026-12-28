@@ -5,7 +5,7 @@ GPU (built and tuned for my own machine, an RTX 4090 on Linux/WSL). Feel free
 to borrow ideas from it, though you may need to tweak things like the CUDA
 architecture in `.env` for different hardware.
 
-Everything runs through one container on `http://127.0.0.1:8080`. Any GGUF
+Everything runs through one container on `http://127.0.0.1:11435`. Any GGUF
 model you drop into `~/.cache/llama.cpp` is picked up automatically, and global
 defaults or per-model overrides (like context size) live in `config/models.ini`
 (gitignored; copied from `config/models.example.ini`).
@@ -33,17 +33,17 @@ Toolkit) and `uv` (`uvx`) are installed.
   ```
 - **Verify the API and GPU:**
   ```bash
-  curl -s http://127.0.0.1:8080/health
-  curl -s http://127.0.0.1:8080/models | jq .data[].id
+  curl -s http://127.0.0.1:11435/health
+  curl -s http://127.0.0.1:11435/models | jq .data[].id
   docker exec llama nvidia-smi -L
   docker exec llama llama-server --list-devices   # should show CUDA0
   ```
 - **Run a quick completion test:**
   ```bash
-  curl -s http://127.0.0.1:8080/v1/chat/completions -H 'Content-Type: application/json' \
+  curl -s http://127.0.0.1:11435/v1/chat/completions -H 'Content-Type: application/json' \
     -d '{"model":"unsloth/Qwen3-4B-Instruct-2507-GGUF:Q4_K_M","messages":[{"role":"user","content":"Reply with exactly: OK"}]}'
   ```
-- **Open the built-in web UI** at `http://127.0.0.1:8080/`, pick a model from the dropdown, and send a test message.
+- **Open the built-in web UI** at `http://127.0.0.1:11435/`, pick a model from the dropdown, and send a test message.
 
 Global defaults in `config/models.example.ini` `[*]`:
 `n-gpu-layers = 99`, `cache-type-k = q8_0`, `cache-type-v = q8_0`,
@@ -52,7 +52,7 @@ Global defaults in `config/models.example.ini` `[*]`:
 ## OpenCode integration
 
 Point OpenCode (`~/.config/opencode/opencode.json`) at
-`http://127.0.0.1:8080/v1` and register any model ID returned by `GET /models`.
+`http://127.0.0.1:11435/v1` and register any model ID returned by `GET /models`.
 Example for a single model:
 
 ```json
@@ -62,7 +62,7 @@ Example for a single model:
       "npm": "@ai-sdk/openai-compatible",
       "name": "llama.cpp (Docker)",
       "options": {
-        "baseURL": "http://127.0.0.1:8080/v1"
+        "baseURL": "http://127.0.0.1:11435/v1"
       },
       "models": {
         "<model-id>": {
