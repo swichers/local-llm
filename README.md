@@ -66,8 +66,7 @@ docker compose up -d --build
 docker compose ps           # wait for llama: (healthy)
 ```
 
-`scripts/stage-models.sh` uses `hf`, `huggingface-cli`, or
-`uvx --from huggingface_hub hf download` automatically.
+`scripts/stage-models.sh` uses `uvx --from huggingface_hub hf download` to fetch models.
 
 ## Verify
 
