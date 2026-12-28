@@ -61,12 +61,16 @@ Example for a single model:
 ```bash
 cp .env.example .env                             # optional: override CUDA / llama.cpp ref / LLAMA_CACHE_DIR
 cp config/models.example.ini config/models.ini   # global defaults + optional per-model overrides
-./scripts/stage-models.sh                        # downloads configured models into ~/.cache/llama.cpp via HF CLI
 docker compose up -d --build
-docker compose ps           # wait for llama: (healthy)
+docker compose ps                                # wait for llama: (healthy)
 ```
 
-`scripts/stage-models.sh` uses `uvx --from huggingface_hub hf download` to fetch models.
+Download models into `~/.cache/llama.cpp` with `uvx`:
+
+```bash
+HF_HUB_CACHE=~/.cache/llama.cpp uvx --from huggingface_hub hf download <org/repo> <file.gguf> --cache-dir ~/.cache/llama.cpp
+docker compose restart llama
+```
 
 ## Verify
 
