@@ -1,15 +1,14 @@
-# Docker llama.cpp (multi-model router)
+# Customized Local llama.cpp
 
-Runs `llama-server` in a single GPU container built from a pinned `llama.cpp`
-commit in **router mode**: one endpoint (`http://127.0.0.1:8080`) serves every
-model cached in `~/.cache/llama.cpp`, routed by the `"model"` field in each API
-request.
+This is my personal Docker setup for running `llama.cpp` locally on an NVIDIA
+GPU (built and tuned for my own machine, an RTX 4090 on Linux/WSL). Feel free
+to borrow ideas from it, though you may need to tweak things like the CUDA
+architecture in `.env` for different hardware.
 
-`LLAMA_CACHE=/llama-cache` tells `llama-server` to auto-discover models from
-the read-only bind mount (`~/.cache/llama.cpp` -> `/llama-cache`). GGUF bytes
-live once on disk. Global runtime defaults and optional per-model `ctx-size`
-overrides live in `config/models.ini` (gitignored; copied from
-`config/models.example.ini`).
+Everything runs through one container on `http://127.0.0.1:8080`. Any GGUF
+model you drop into `~/.cache/llama.cpp` is picked up automatically, and global
+defaults or per-model overrides (like context size) live in `config/models.ini`
+(gitignored; copied from `config/models.example.ini`).
 
 ## Getting started
 
